@@ -50,7 +50,7 @@
 </style>
 </head>
 <body>
-<header><h1>🛰 Satelity <span>nad Zell</span></h1><small>autor Adam Bryks 2026 · v1.00</small></header>
+<header><h1>🛰 Satelity <span>nad Zell</span></h1><small>autor Adam Bryks 2026 · v1.01</small></header>
 
 <div class="uk">
   <div>
@@ -73,7 +73,7 @@
 
   <div>
     <div class="k">
-      <h2>🔭 Niebo nad Tobą (widok z balkonu)</h2>
+      <h2>🔭 Niebo nad Tobą (widok z balkonu) <button onclick="otworzUst()" style="float:right;padding:3px 8px;font-size:13px">⟳ Obróć</button></h2>
       <canvas id="niebo" width="700" height="700"></canvas>
       <div class="duzy">Środek = dokładnie nad głową, brzeg koła = horyzont. Satelity pod horyzontem nie są pokazane.</div>
     </div>
@@ -93,6 +93,15 @@
   <label class="t">Moje położenie (skąd patrzę na niebo)</label>
   <div class="rz"><input type="text" id="uLat" placeholder="lat, np. 48.35" inputmode="decimal"><input type="text" id="uLon" placeholder="lon, np. 8.06" inputmode="decimal"></div>
   <p><button onclick="zGps()">📍 Weź moją pozycję z GPS</button> <small id="gpsStan"></small></p>
+  <label class="t">Obrót nieba – w którą stronę patrzysz z balkonu (ta strona będzie u góry koła)</label>
+  <select id="uObr" style="width:100%;margin-top:3px">
+    <option value="0">N – północ (normalnie)</option><option value="45">NE – północny wschód</option>
+    <option value="90">E – wschód</option><option value="135">SE – południowy wschód</option>
+    <option value="180">S – południe</option><option value="225">SW – południowy zachód</option>
+    <option value="270">W – zachód</option><option value="315">NW – północny zachód</option>
+  </select>
+  <label class="t">albo dokładnie w stopniach (0–359)</label>
+  <input type="text" id="uObrSt" inputmode="numeric" placeholder="np. 200" oninput="document.getElementById('uObr').value=''">
   <div class="przyciski"><button onclick="document.getElementById('ust').close()">Anuluj</button><button class="gl" onclick="zapiszUst()">Zapisz</button></div>
 </dialog>
 
@@ -107,16 +116,20 @@ const SATELITY = [
   { nr: 20580, nazwa: 'Hubble', opis: 'Teleskop kosmiczny Hubble', kolor: '#6cc4ff', ikona: '🔭' }
 ];
 const RAD = Math.PI / 180, DEG = 180 / Math.PI;
-let ja = { lat: 48.3483, lon: 8.0569 };          // Zell am Harmersbach
-try { const z = JSON.parse(localStorage.getItem('satUst') || 'null'); if (z && z.lat) ja = z; } catch (e) {}
+let ja = { lat: 48.3483, lon: 8.0569, obr: 0 };          // Zell am Harmersbach
+try { const z = JSON.parse(localStorage.getItem('satUst') || 'null'); if (z && z.lat) ja = Object.assign(ja, z); } catch (e) {}
 let wybrany = 25544, sledz = true, mapa, znacznikJa, przeloty = [];
 try { sledz = localStorage.getItem('satSledz') !== 'nie'; } catch (e) {}
 
 // ---------- ustawienia ----------
-function otworzUst(){ document.getElementById('uLat').value = ja.lat; document.getElementById('uLon').value = ja.lon; document.getElementById('gpsStan').textContent = ''; document.getElementById('ust').showModal(); }
+function otworzUst(){ document.getElementById('uLat').value = ja.lat; document.getElementById('uLon').value = ja.lon;
+  const o = ja.obr || 0, sel = document.getElementById('uObr'); sel.value = (o % 45 === 0) ? String(o) : ''; document.getElementById('uObrSt').value = (o % 45 === 0) ? '' : o;
+  document.getElementById('gpsStan').textContent = ''; document.getElementById('ust').showModal(); }
 function zapiszUst(){
   const la = parseFloat(document.getElementById('uLat').value.replace(',', '.')), lo = parseFloat(document.getElementById('uLon').value.replace(',', '.'));
-  if (la > -90 && la < 90 && lo > -180 && lo < 180 && la !== 0) { ja = { lat: +la.toFixed(4), lon: +lo.toFixed(4) }; }
+  if (la > -90 && la < 90 && lo > -180 && lo < 180 && la !== 0) { ja.lat = +la.toFixed(4); ja.lon = +lo.toFixed(4); }
+  const st = parseInt(document.getElementById('uObrSt').value, 10), sel = document.getElementById('uObr').value;
+  ja.obr = (st >= 0 && st < 360) ? st : (sel !== '' ? parseInt(sel, 10) : 0);
   try { localStorage.setItem('satUst', JSON.stringify(ja)); } catch (e) {}
   document.getElementById('ust').close(); znacznikJa.setLatLng([ja.lat, ja.lon]); liczPrzeloty();
 }
@@ -245,14 +258,16 @@ function rysujSlady(){
 // ---------- niebo (widok z balkonu) ----------
 function rysujNiebo(stany){
   const cv = document.getElementById('niebo'), cx = cv.getContext('2d'), W = cv.width, C = W / 2, R = W / 2 - 30;
-  const sl = slonce(new Date());
+  const sl = slonce(new Date()), obr = ja.obr || 0;
+  const XY = (az, el) => { const r = R * (90 - el) / 90, a = (az - obr) * RAD; return [C + r * Math.sin(a), C - r * Math.cos(a)]; };
   cx.fillStyle = sl.el > 0 ? '#16305a' : sl.el > -6 ? '#101a3a' : '#050914'; cx.fillRect(0, 0, W, W);
   cx.strokeStyle = '#2b3b66'; cx.lineWidth = 2;
   [0, 30, 60].forEach(e => { cx.beginPath(); cx.arc(C, C, R * (90 - e) / 90, 0, 7); cx.stroke(); });
   cx.beginPath(); cx.moveTo(C - R, C); cx.lineTo(C + R, C); cx.moveTo(C, C - R); cx.lineTo(C, C + R); cx.stroke();
   cx.font = 'bold 26px Segoe UI, Arial'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => { cx.fillStyle = t === 'N' ? '#ff6b6b' : '#8b97b8';
-    cx.fillText(t, C + (R + 16) * Math.sin(a * RAD), C - (R + 16) * Math.cos(a * RAD)); });
+  [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]].forEach(([t, a]) => { cx.fillStyle = t === 'N' ? '#ff6b6b' : '#8b97b8';
+    cx.font = (t.length === 1 ? 'bold 26px' : '17px') + ' Segoe UI, Arial'; const q = (a - obr) * RAD;
+    cx.fillText(t, C + (R + 16) * Math.sin(q), C - (R + 16) * Math.cos(q)); });
   cx.font = '16px Segoe UI, Arial'; cx.fillStyle = '#56648a'; cx.textAlign = 'left';
   cx.fillText('30°', C + 4, C - R * 60 / 90 + 14); cx.fillText('60°', C + 4, C - R * 30 / 90 + 14);
   for (const s of SATELITY) {
@@ -260,15 +275,16 @@ function rysujNiebo(stany){
     // przelot po niebie: najblizsze 15 minut
     cx.strokeStyle = s.kolor; cx.globalAlpha = 0.5; cx.setLineDash([6, 6]); cx.beginPath(); let pierwszy = true;
     for (let m = 0; m <= 15; m += 0.25) { const q = stan(s, new Date(Date.now() + m * 60000)); if (!q || q.el < 0) break;
-      const r = R * (90 - q.el) / 90, x = C + r * Math.sin(q.az * RAD), y = C - r * Math.cos(q.az * RAD); if (pierwszy) { cx.moveTo(x, y); pierwszy = false; } else cx.lineTo(x, y); }
+      const [x, y] = XY(q.az, q.el); if (pierwszy) { cx.moveTo(x, y); pierwszy = false; } else cx.lineTo(x, y); }
     cx.stroke(); cx.setLineDash([]); cx.globalAlpha = 1;
-    const r = R * (90 - st.el) / 90, x = C + r * Math.sin(st.az * RAD), y = C - r * Math.cos(st.az * RAD);
+    const [x, y] = XY(st.az, st.el);
     cx.fillStyle = s.kolor; cx.beginPath(); cx.arc(x, y, 9, 0, 7); cx.fill();
     cx.font = 'bold 20px Segoe UI, Arial'; cx.fillText(s.nazwa, x + 13, y + 6);
   }
   cx.fillStyle = '#fff'; cx.fillRect(C - 6, C - 1, 12, 2); cx.fillRect(C - 1, C - 6, 2, 12);
   cx.font = '15px Segoe UI, Arial'; cx.fillStyle = '#8b97b8'; cx.textAlign = 'left';
   cx.fillText(sl.el > 0 ? '☀ dzień' : sl.el > -6 ? '🌆 zmierzch' : '🌙 noc', 10, W - 12);
+  if (obr) { cx.textAlign = 'right'; cx.fillText('⟳ u góry: ' + strona(obr) + ' (' + obr + '°)', W - 10, W - 12); }
 }
 
 // ---------- lista i szczegoly ----------
