@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Satelity - autor Adam Bryks</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext x='50' y='72' text-anchor='middle' font-size='70'%3E%F0%9F%9B%B0%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#0a0f1e">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--bg:#0a0f1e;--pan:#121a30;--ramka:#24304f;--tekst:#e6ecff;--szary:#8b97b8;--akc:#ffcf4a;--nieb:#6cc4ff;--ziel:#3ee08a}
+  *{box-sizing:border-box}
+  html,body{overflow-x:hidden;max-width:100%}
+  body{margin:0;background:var(--bg);color:var(--tekst);font-family:"Segoe UI",Roboto,Arial,sans-serif}
+  header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:14px 18px 6px}
+  h1{margin:0;font-size:22px} h1 span{color:var(--akc)} header small{color:var(--szary)}
+  .uk{display:grid;grid-template-columns:1fr 380px;gap:16px;padding:8px 18px 18px}
+  .uk>*{min-width:0}
+  @media(max-width:900px){.uk{grid-template-columns:1fr}}
+  .k{background:var(--pan);border:1px solid var(--ramka);border-radius:14px;padding:12px}
+  #mapa{height:460px;border-radius:10px;background:#0b1530}
+  #niebo{width:100%;aspect-ratio:1;display:block}
+  h2{font-size:16px;margin:0 0 8px;color:var(--akc)}
+  .gora{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  button,select{background:#1c2847;color:var(--tekst);border:1px solid var(--ramka);border-radius:9px;padding:7px 11px;font-size:14px;cursor:pointer}
+  #stan{color:var(--szary);font-size:13px}
+  .sat{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--ramka);cursor:pointer}
+  .sat:hover{background:#18233f} .sat.wyb{background:#22325a}
+  .sat .kr{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+  .sat .n{font-weight:700} .sat .d{font-size:12px;color:var(--szary)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--ramka);vertical-align:top}
+  th{color:var(--szary);font-weight:600;font-size:12px}
+  .wid{color:var(--ziel);font-weight:700} .niewid{color:var(--szary)}
+  .duzy{font-size:13px;color:var(--szary);line-height:1.5}
+  footer{color:var(--szary);font-size:12px;padding:0 18px 18px}
+  dialog{background:var(--pan);color:var(--tekst);border:1px solid var(--ramka);border-radius:14px;max-width:440px;width:92vw;padding:16px}
+  dialog::backdrop{background:#000a}
+  dialog input[type=text]{width:100%;padding:8px;border-radius:8px;border:1px solid var(--ramka);background:#0a0f1e;color:var(--tekst);font-size:15px;margin-top:3px}
+  dialog .rz{display:flex;gap:8px} dialog .rz>*{flex:1}
+  dialog label.t{display:block;font-size:13px;color:var(--szary);margin-top:10px}
+  .przyciski{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+  button.gl{background:#c79a1c;border-color:#c79a1c;color:#111;font-weight:bold}
+  .leaflet-container{background:#0b1530}
+  .ikona-sat{font-size:22px;text-shadow:0 0 4px #000}
+  @media(max-width:600px){
+    header{padding:10px 10px 4px} .uk{padding:6px 8px 14px;gap:10px} .k{padding:8px}
+    #mapa{height:320px} table{font-size:12px} th,td{padding:5px 3px}
+  }
+</style>
+</head>
+<body>
+<header><h1>🛰 Satelity <span>nad Zell</span></h1><small>autor Adam Bryks 2026 · v1.00</small></header>
+
+<div class="uk">
+  <div>
+    <div class="k">
+      <div class="gora"><b id="czas">--:--:--</b><span id="stan">wczytuję orbity…</span><span style="flex:1"></span>
+        <button onclick="sledz=!sledz;opisSledz()" id="btnSledz"></button><button onclick="otworzUst()">⚙ Ustawienia</button></div>
+      <div id="mapa"></div>
+    </div>
+    <div class="k" style="margin-top:16px">
+      <h2>📅 Kiedy zobaczę je nad sobą? (najbliższe 3 dni)</h2>
+      <div class="gora"><label><input type="checkbox" id="tylkoWid" checked onchange="pokazPrzeloty()"> tylko widoczne gołym okiem</label></div>
+      <table><thead><tr><th>Satelita</th><th>Dzień</th><th>Pojawia się</th><th>Najwyżej</th><th>Znika</th><th>Widać?</th></tr></thead>
+      <tbody id="przeloty"><tr><td colspan="6">liczę…</td></tr></tbody></table>
+      <div class="duzy" style="margin-top:8px">
+        <b>Jak czytać:</b> „Najwyżej 60°” = wysoko nad głową (90° to dokładnie nad Tobą). Kierunek mówi, gdzie patrzeć: N północ, E wschód, S południe, W zachód.
+        Satelitę widać gołym okiem tylko o zmierzchu albo przed świtem: Ty jesteś już w ciemności, a on wysoko jeszcze w słońcu. Wygląda jak jasna gwiazda, która spokojnie płynie po niebie, bez migania.
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="k">
+      <h2>🔭 Niebo nad Tobą (widok z balkonu)</h2>
+      <canvas id="niebo" width="700" height="700"></canvas>
+      <div class="duzy">Środek = dokładnie nad głową, brzeg koła = horyzont. Satelity pod horyzontem nie są pokazane.</div>
+    </div>
+    <div class="k" style="margin-top:16px">
+      <h2>🛰 Satelity</h2>
+      <div id="listaSat"></div>
+      <div id="szczegoly" class="duzy" style="margin-top:10px"></div>
+    </div>
+  </div>
+</div>
+
+<footer>Orbity: CelesTrak (przez własnego pośrednika Cloudflare) · obliczenia: satellite.js · mapa: © OpenStreetMap · autor Adam Bryks 2026</footer>
+
+<dialog id="ust">
+  <h3>⚙ Ustawienia</h3>
+  <small>Zapisują się w tej przeglądarce.</small>
+  <label class="t">Moje położenie (skąd patrzę na niebo)</label>
+  <div class="rz"><input type="text" id="uLat" placeholder="lat, np. 48.35" inputmode="decimal"><input type="text" id="uLon" placeholder="lon, np. 8.06" inputmode="decimal"></div>
+  <p><button onclick="zGps()">📍 Weź moją pozycję z GPS</button> <small id="gpsStan"></small></p>
+  <div class="przyciski"><button onclick="document.getElementById('ust').close()">Anuluj</button><button class="gl" onclick="zapiszUst()">Zapisz</button></div>
+</dialog>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@4.1.4/dist/satellite.min.js"></script>
+<script>
+// ================= Satelity nad Zell - autor Adam Bryks 2026 =================
+const POSREDNIK = 'https://radar-adam.adambryks7.workers.dev';
+const SATELITY = [
+  { nr: 25544, nazwa: 'ISS', opis: 'Międzynarodowa Stacja Kosmiczna – na pokładzie zwykle 7 astronautów', kolor: '#ffcf4a', ikona: '🛰' },
+  { nr: 48274, nazwa: 'Tiangong', opis: 'Chińska stacja kosmiczna', kolor: '#ff6b6b', ikona: '🛰' },
+  { nr: 20580, nazwa: 'Hubble', opis: 'Teleskop kosmiczny Hubble', kolor: '#6cc4ff', ikona: '🔭' }
+];
+const RAD = Math.PI / 180, DEG = 180 / Math.PI;
+let ja = { lat: 48.3483, lon: 8.0569 };          // Zell am Harmersbach
+try { const z = JSON.parse(localStorage.getItem('satUst') || 'null'); if (z && z.lat) ja = z; } catch (e) {}
+let wybrany = 25544, sledz = true, mapa, znacznikJa, przeloty = [];
+try { sledz = localStorage.getItem('satSledz') !== 'nie'; } catch (e) {}
+
+// ---------- ustawienia ----------
+function otworzUst(){ document.getElementById('uLat').value = ja.lat; document.getElementById('uLon').value = ja.lon; document.getElementById('gpsStan').textContent = ''; document.getElementById('ust').showModal(); }
+function zapiszUst(){
+  const la = parseFloat(document.getElementById('uLat').value.replace(',', '.')), lo = parseFloat(document.getElementById('uLon').value.replace(',', '.'));
+  if (la > -90 && la < 90 && lo > -180 && lo < 180 && la !== 0) { ja = { lat: +la.toFixed(4), lon: +lo.toFixed(4) }; }
+  try { localStorage.setItem('satUst', JSON.stringify(ja)); } catch (e) {}
+  document.getElementById('ust').close(); znacznikJa.setLatLng([ja.lat, ja.lon]); liczPrzeloty();
+}
+function zGps(){
+  const st = document.getElementById('gpsStan'); st.textContent = 'szukam…';
+  if (!navigator.geolocation) { st.textContent = 'brak GPS'; return; }
+  navigator.geolocation.getCurrentPosition(p => { document.getElementById('uLat').value = p.coords.latitude.toFixed(4); document.getElementById('uLon').value = p.coords.longitude.toFixed(4); st.textContent = '✔'; },
+    () => { st.textContent = '⚠ brak zgody na pozycję - wpisz ręcznie'; }, { timeout: 15000 });
+}
+function opisSledz(){ document.getElementById('btnSledz').textContent = sledz ? '📌 Mapa podąża za satelitą' : '📌 Mapa stoi'; try { localStorage.setItem('satSledz', sledz ? 'tak' : 'nie'); } catch (e) {} }
+
+// ---------- orbity (TLE) ----------
+async function wczytajTLE(){
+  const cat = SATELITY.map(s => s.nr).join(',');
+  const zrodla = [POSREDNIK + '/tle?cat=' + cat];
+  SATELITY.forEach(s => zrodla.push('https://celestrak.org/NORAD/elements/gp.php?CATNR=' + s.nr + '&FORMAT=tle'));
+  let tekst = '';
+  try { const r = await fetch(zrodla[0], { cache: 'no-store' }); if (r.ok) tekst = await r.text(); } catch (e) {}
+  if (tekst.split('\n').filter(l => l.startsWith('1 ')).length < SATELITY.length) {        // zapasowo prosto z CelesTrak
+    for (let i = 1; i < zrodla.length; i++) { try { const r = await fetch(zrodla[i]); if (r.ok) tekst += '\n' + await r.text(); } catch (e) {} }
+  }
+  const linie = tekst.split('\n').map(l => l.trim()).filter(Boolean);
+  for (let i = 0; i < linie.length; i++) {
+    if (linie[i].startsWith('1 ') && linie[i + 1] && linie[i + 1].startsWith('2 ')) {
+      const nr = parseInt(linie[i].substring(2, 7), 10), s = SATELITY.find(x => x.nr === nr);
+      if (s && !s.rec) s.rec = satellite.twoline2satrec(linie[i], linie[i + 1]);
+      i++;
+    }
+  }
+  const ok = SATELITY.filter(s => s.rec).length;
+  document.getElementById('stan').textContent = ok ? 'orbity: ' + ok + ' z ' + SATELITY.length + ' satelitów' : '⚠ nie udało się pobrać orbit (internet? pośrednik?)';
+  return ok > 0;
+}
+
+// ---------- obliczenia ----------
+function obserwator(){ return { latitude: ja.lat * RAD, longitude: ja.lon * RAD, height: 0.3 }; }
+function stan(s, data){
+  const pv = satellite.propagate(s.rec, data); if (!pv || !pv.position) return null;
+  const gmst = satellite.gstime(data), geo = satellite.eciToGeodetic(pv.position, gmst);
+  const look = satellite.ecfToLookAngles(obserwator(), satellite.eciToEcf(pv.position, gmst));
+  const v = pv.velocity;
+  return { lat: geo.latitude * DEG, lon: geo.longitude * DEG, wys: geo.height, az: (look.azimuth * DEG + 360) % 360, el: look.elevation * DEG,
+           kmh: Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * 3600, eci: pv.position };
+}
+// pozycja Slonca (uproszczona, wystarczy do "czy jest ciemno" i "czy satelita jest w sloncu")
+function slonce(data){
+  const d = (data.getTime() / 86400000) + 2440587.5 - 2451545.0;
+  const g = (357.529 + 0.98560028 * d) * RAD, q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD, e = (23.439 - 0.00000036 * d) * RAD;
+  const x = Math.cos(L), y = Math.cos(e) * Math.sin(L), z = Math.sin(e) * Math.sin(L);   // kierunek do Slonca (uklad rownikowy)
+  const ra = Math.atan2(y, x), dec = Math.asin(z);
+  const gmst = satellite.gstime(data), lha = gmst + ja.lon * RAD - ra, lat = ja.lat * RAD;
+  const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(lha)) * DEG;
+  return { kier: { x, y, z }, el };
+}
+function wSloncu(eci, sl){
+  const R = 6371, k = sl.kier, dot = eci.x * k.x + eci.y * k.y + eci.z * k.z;
+  if (dot > 0) return true;                                   // po dziennej stronie Ziemi
+  const px = eci.x - dot * k.x, py = eci.y - dot * k.y, pz = eci.z - dot * k.z;
+  return Math.sqrt(px * px + py * py + pz * pz) > R;          // poza cieniem Ziemi
+}
+const strona = az => ['N','NE','E','SE','S','SW','W','NW'][Math.round(az / 45) % 8];
+const STRONA_PL = { N:'północ', NE:'północny wschód', E:'wschód', SE:'południowy wschód', S:'południe', SW:'południowy zachód', W:'zachód', NW:'północny zachód' };
+const godz = d => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const dzien = d => { const dz = new Date(); dz.setHours(0,0,0,0); const r = Math.round((new Date(d).setHours(0,0,0,0) - dz) / 86400000);
+  return r === 0 ? 'dziś' : r === 1 ? 'jutro' : r === 2 ? 'pojutrze' : d.toLocaleDateString('de-DE'); };
+
+// ---------- przeloty nad mna (3 dni) ----------
+function liczPrzeloty(){
+  przeloty = [];
+  const start = Date.now(), krok = 20000, koniec = start + 3 * 86400000;
+  for (const s of SATELITY) {
+    if (!s.rec) continue;
+    let p = null;
+    for (let t = start; t < koniec; t += krok) {
+      const d = new Date(t), st = stan(s, d); if (!st) continue;
+      if (st.el > 0) {
+        if (!p) p = { s, start: d, azStart: st.az, max: -90, wid: false };
+        if (st.el > p.max) { p.max = st.el; p.czasMax = d; p.azMax = st.az; }
+        const sl = slonce(d);
+        if (sl.el < -6 && wSloncu(st.eci, sl) && st.el > 10) p.wid = true;
+        p.koniec = d; p.azKoniec = st.az;
+      } else if (p) { if (p.max >= 10) przeloty.push(p); p = null; }
+    }
+  }
+  przeloty.sort((a, b) => a.start - b.start);
+  pokazPrzeloty();
+}
+function pokazPrzeloty(){
+  const tylko = document.getElementById('tylkoWid').checked;
+  const lista = przeloty.filter(p => !tylko || p.wid);
+  document.getElementById('przeloty').innerHTML = lista.length ? lista.map(p =>
+    `<tr><td><b style="color:${p.s.kolor}">${p.s.nazwa}</b></td><td>${dzien(p.start)}</td>
+     <td>${godz(p.start)}<br><small>${strona(p.azStart)}</small></td>
+     <td>${godz(p.czasMax)} · <b>${Math.round(p.max)}°</b><br><small>${strona(p.azMax)}</small></td>
+     <td>${godz(p.koniec)}<br><small>${strona(p.azKoniec)}</small></td>
+     <td class="${p.wid ? 'wid' : 'niewid'}">${p.wid ? '👁 tak!' : 'nie'}</td></tr>`).join('')
+    : `<tr><td colspan="6">${tylko ? 'W najbliższych 3 dniach brak widocznych przelotów - odznacz „tylko widoczne”, żeby zobaczyć wszystkie.' : 'brak przelotów'}</td></tr>`;
+}
+
+// ---------- mapa ----------
+function startMapy(){
+  mapa = L.map('mapa', { worldCopyJump: true, zoomControl: true }).setView([30, 10], 2);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 8, attribution: '© OpenStreetMap' }).addTo(mapa);
+  znacznikJa = L.circleMarker([ja.lat, ja.lon], { radius: 6, color: '#3ee08a', fillColor: '#3ee08a', fillOpacity: 1 }).addTo(mapa).bindTooltip('Ja');
+  for (const s of SATELITY) {
+    s.znacznik = L.marker([0, 0], { icon: L.divIcon({ className: 'ikona-sat', html: s.ikona, iconSize: [26, 26], iconAnchor: [13, 13] }) })
+      .addTo(mapa).bindTooltip(s.nazwa, { permanent: true, direction: 'right', offset: [10, 0] }).on('click', () => wybierz(s.nr));
+    s.slad = L.polyline([], { color: s.kolor, weight: 2, opacity: 0.9 }).addTo(mapa);
+    s.sladPrzysz = L.polyline([], { color: s.kolor, weight: 2, opacity: 0.6, dashArray: '6 6' }).addTo(mapa);
+  }
+}
+// slad dzielimy na kawalki, gdy przeskakuje przez krawedz mapy (180°)
+function kawalki(punkty){ const w = [[]]; for (let i = 0; i < punkty.length; i++) { if (i && Math.abs(punkty[i][1] - punkty[i - 1][1]) > 180) w.push([]); w[w.length - 1].push(punkty[i]); } return w; }
+function rysujSlady(){
+  const teraz = Date.now();
+  for (const s of SATELITY) {
+    if (!s.rec) continue;
+    const przesz = [], przysz = [];
+    for (let m = -45; m <= 0; m += 1) { const st = stan(s, new Date(teraz + m * 60000)); if (st) przesz.push([st.lat, st.lon]); }
+    for (let m = 0; m <= 90; m += 1) { const st = stan(s, new Date(teraz + m * 60000)); if (st) przysz.push([st.lat, st.lon]); }
+    s.slad.setLatLngs(kawalki(przesz)); s.sladPrzysz.setLatLngs(kawalki(przysz));
+  }
+}
+
+// ---------- niebo (widok z balkonu) ----------
+function rysujNiebo(stany){
+  const cv = document.getElementById('niebo'), cx = cv.getContext('2d'), W = cv.width, C = W / 2, R = W / 2 - 30;
+  const sl = slonce(new Date());
+  cx.fillStyle = sl.el > 0 ? '#16305a' : sl.el > -6 ? '#101a3a' : '#050914'; cx.fillRect(0, 0, W, W);
+  cx.strokeStyle = '#2b3b66'; cx.lineWidth = 2;
+  [0, 30, 60].forEach(e => { cx.beginPath(); cx.arc(C, C, R * (90 - e) / 90, 0, 7); cx.stroke(); });
+  cx.beginPath(); cx.moveTo(C - R, C); cx.lineTo(C + R, C); cx.moveTo(C, C - R); cx.lineTo(C, C + R); cx.stroke();
+  cx.font = 'bold 26px Segoe UI, Arial'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => { cx.fillStyle = t === 'N' ? '#ff6b6b' : '#8b97b8';
+    cx.fillText(t, C + (R + 16) * Math.sin(a * RAD), C - (R + 16) * Math.cos(a * RAD)); });
+  cx.font = '16px Segoe UI, Arial'; cx.fillStyle = '#56648a'; cx.textAlign = 'left';
+  cx.fillText('30°', C + 4, C - R * 60 / 90 + 14); cx.fillText('60°', C + 4, C - R * 30 / 90 + 14);
+  for (const s of SATELITY) {
+    const st = stany[s.nr]; if (!st || st.el < 0) continue;
+    // przelot po niebie: najblizsze 15 minut
+    cx.strokeStyle = s.kolor; cx.globalAlpha = 0.5; cx.setLineDash([6, 6]); cx.beginPath(); let pierwszy = true;
+    for (let m = 0; m <= 15; m += 0.25) { const q = stan(s, new Date(Date.now() + m * 60000)); if (!q || q.el < 0) break;
+      const r = R * (90 - q.el) / 90, x = C + r * Math.sin(q.az * RAD), y = C - r * Math.cos(q.az * RAD); if (pierwszy) { cx.moveTo(x, y); pierwszy = false; } else cx.lineTo(x, y); }
+    cx.stroke(); cx.setLineDash([]); cx.globalAlpha = 1;
+    const r = R * (90 - st.el) / 90, x = C + r * Math.sin(st.az * RAD), y = C - r * Math.cos(st.az * RAD);
+    cx.fillStyle = s.kolor; cx.beginPath(); cx.arc(x, y, 9, 0, 7); cx.fill();
+    cx.font = 'bold 20px Segoe UI, Arial'; cx.fillText(s.nazwa, x + 13, y + 6);
+  }
+  cx.fillStyle = '#fff'; cx.fillRect(C - 6, C - 1, 12, 2); cx.fillRect(C - 1, C - 6, 2, 12);
+  cx.font = '15px Segoe UI, Arial'; cx.fillStyle = '#8b97b8'; cx.textAlign = 'left';
+  cx.fillText(sl.el > 0 ? '☀ dzień' : sl.el > -6 ? '🌆 zmierzch' : '🌙 noc', 10, W - 12);
+}
+
+// ---------- lista i szczegoly ----------
+function wybierz(nr){ wybrany = nr; odswiez(true); }
+function odswiez(nowyWybor){
+  const teraz = new Date(), stany = {};
+  document.getElementById('czas').textContent = teraz.toLocaleTimeString('de-DE');
+  for (const s of SATELITY) { if (!s.rec) continue; const st = stan(s, teraz); if (!st) continue; stany[s.nr] = st;
+    s.znacznik.setLatLng([st.lat, st.lon]); }
+  const sl = slonce(teraz);
+  document.getElementById('listaSat').innerHTML = SATELITY.map(s => { const st = stany[s.nr];
+    return `<div class="sat${s.nr === wybrany ? ' wyb' : ''}" onclick="wybierz(${s.nr})"><span class="kr" style="background:${s.kolor}"></span>
+      <div><div class="n">${s.nazwa}</div><div class="d">${st ? (st.el > 0 ? '⬆ teraz nad horyzontem: ' + Math.round(st.el) + '° ' + strona(st.az) : 'pod horyzontem') : 'brak danych'}</div></div></div>`; }).join('');
+  const s = SATELITY.find(x => x.nr === wybrany), st = stany[wybrany];
+  if (s && st) {
+    const nast = przeloty.find(p => p.s.nr === s.nr && p.koniec > teraz && p.wid);
+    const odl = Math.round(Math.sqrt(Math.pow(st.wys + 6371, 2) + 6371 * 6371 - 2 * (st.wys + 6371) * 6371 *
+      Math.cos(Math.acos(Math.sin(st.lat * RAD) * Math.sin(ja.lat * RAD) + Math.cos(st.lat * RAD) * Math.cos(ja.lat * RAD) * Math.cos((st.lon - ja.lon) * RAD)))));
+    document.getElementById('szczegoly').innerHTML =
+      `<b style="color:${s.kolor};font-size:15px">${s.nazwa}</b> – ${s.opis}<br>
+       Wysokość: <b>${Math.round(st.wys)} km</b> · prędkość: <b>${Math.round(st.kmh).toLocaleString('pl')} km/h</b><br>
+       Teraz nad: ${st.lat.toFixed(1)}°, ${st.lon.toFixed(1)}° · odległość ode mnie: ${odl.toLocaleString('pl')} km<br>
+       ${st.el > 0 ? (wSloncu(st.eci, sl) && sl.el < -6 ? '👁 <b style="color:#3ee08a">TERAZ WIDOCZNA! Patrz na ' + STRONA_PL[strona(st.az)] + ', ' + Math.round(st.el) + '° nad horyzontem</b>' : 'Teraz nad horyzontem, ale niewidoczna (jasno albo w cieniu Ziemi)') : ''}
+       ${nast ? '<br>Następny widoczny przelot: <b>' + dzien(nast.start) + ' o ' + godz(nast.start) + '</b>, od ' + STRONA_PL[strona(nast.azStart)] + ', najwyżej ' + Math.round(nast.max) + '°' : ''}`;
+    if (sledz && (nowyWybor || true)) mapa.panTo([st.lat, st.lon], { animate: !nowyWybor });
+  }
+  rysujNiebo(stany);
+}
+
+// ---------- start ----------
+(async () => {
+  opisSledz();
+  if (typeof satellite === 'undefined' || typeof L === 'undefined') { document.getElementById('stan').textContent = '⚠ nie wczytały się biblioteki (internet?)'; return; }
+  startMapy();
+  if (!await wczytajTLE()) return;
+  liczPrzeloty(); rysujSlady(); odswiez(true);
+  setInterval(() => odswiez(false), 1000);
+  setInterval(rysujSlady, 60000);
+  setInterval(liczPrzeloty, 30 * 60000);
+})();
+</script>
+</body>
+</html>
