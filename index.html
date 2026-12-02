@@ -50,7 +50,7 @@
 </style>
 </head>
 <body>
-<header><h1>🛰 Satelity <span>nad Zell</span></h1><small>autor Adam Bryks 2026 · v1.01</small></header>
+<header><h1>🛰 Satelity <span>nad Zell</span></h1><small>autor Adam Bryks 2026 · v1.02</small></header>
 
 <div class="uk">
   <div>
@@ -75,7 +75,12 @@
     <div class="k">
       <h2>🔭 Niebo nad Tobą (widok z balkonu) <button onclick="otworzUst()" style="float:right;padding:3px 8px;font-size:13px">⟳ Obróć</button></h2>
       <canvas id="niebo" width="700" height="700"></canvas>
-      <div class="duzy">Środek = dokładnie nad głową, brzeg koła = horyzont. Satelity pod horyzontem nie są pokazane.</div>
+      <div class="duzy">Środek = dokładnie nad głową, brzeg koła = horyzont. Satelity pod horyzontem nie są pokazane.
+        <label style="display:block;margin-top:4px"><input type="checkbox" id="pokGw" checked onchange="try{localStorage.setItem('satGw',this.checked?'tak':'nie')}catch(e){}"> pokaż planety, Księżyc i jasne gwiazdy</label></div>
+    </div>
+    <div class="k" style="margin-top:16px">
+      <h2>✨ Co teraz świeci na niebie?</h2>
+      <div id="listaGw" class="duzy">liczę…</div>
     </div>
     <div class="k" style="margin-top:16px">
       <h2>🛰 Satelity</h2>
@@ -107,6 +112,7 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@4.1.4/dist/satellite.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
 <script>
 // ================= Satelity nad Zell - autor Adam Bryks 2026 =================
 const POSREDNIK = 'https://radar-adam.adambryks7.workers.dev';
@@ -270,6 +276,8 @@ function rysujNiebo(stany){
     cx.fillText(t, C + (R + 16) * Math.sin(q), C - (R + 16) * Math.cos(q)); });
   cx.font = '16px Segoe UI, Arial'; cx.fillStyle = '#56648a'; cx.textAlign = 'left';
   cx.fillText('30°', C + 4, C - R * 60 / 90 + 14); cx.fillText('60°', C + 4, C - R * 30 / 90 + 14);
+  if (Date.now() - nieboCzas > 10000) { niebo = liczGwiazdy(); nieboCzas = Date.now(); pokazGwiazdy(); }
+  if (document.getElementById('pokGw').checked) rysujGwiazdy(cx, XY);
   for (const s of SATELITY) {
     const st = stany[s.nr]; if (!st || st.el < 0) continue;
     // przelot po niebie: najblizsze 15 minut
@@ -285,6 +293,63 @@ function rysujNiebo(stany){
   cx.font = '15px Segoe UI, Arial'; cx.fillStyle = '#8b97b8'; cx.textAlign = 'left';
   cx.fillText(sl.el > 0 ? '☀ dzień' : sl.el > -6 ? '🌆 zmierzch' : '🌙 noc', 10, W - 12);
   if (obr) { cx.textAlign = 'right'; cx.fillText('⟳ u góry: ' + strona(obr) + ' (' + obr + '°)', W - 10, W - 12); }
+}
+
+// ---------- v1.02: planety, Ksiezyc i jasne gwiazdy (biblioteka astronomy-engine) ----------
+const PLANETY = [
+  { b: 'Venus', n: 'Wenus', k: '#fff4c8', o: 'najjaśniejsza „gwiazda” – to planeta! Rano „Gwiazda Poranna”, wieczorem „Wieczorna”' },
+  { b: 'Jupiter', n: 'Jowisz', k: '#ffe0b0', o: 'największa planeta, bardzo jasna, świeci spokojnie' },
+  { b: 'Mars', n: 'Mars', k: '#ff7a50', o: 'planeta – wyraźnie pomarańczowo-czerwona' },
+  { b: 'Saturn', n: 'Saturn', k: '#e8d48a', o: 'planeta z pierścieniami (widać je tylko przez lunetę)' },
+  { b: 'Mercury', n: 'Merkury', k: '#d0d0d0', o: 'mała planeta, zawsze nisko przy Słońcu – rzadko widać' },
+  { b: 'Moon', n: 'Księżyc', k: '#fffbe0', o: '' }
+];
+const GWIAZDY = [ // nazwa, rektascensja (h), deklinacja (°), jasnosc
+  ['Syriusz',6.7525,-16.716,-1.46],['Arktur',14.261,19.182,-0.05],['Wega',18.6156,38.784,0.03],['Kapella',5.2782,45.998,0.08],
+  ['Rigel',5.2423,-8.202,0.13],['Procjon',7.655,5.225,0.34],['Betelgeza',5.9195,7.407,0.5],['Altair',19.8464,8.868,0.77],
+  ['Aldebaran',4.5987,16.509,0.85],['Spika',13.4199,-11.161,0.97],['Antares',16.4901,-26.432,1.06],['Polluks',7.7553,28.026,1.14],
+  ['Fomalhaut',22.9608,-29.622,1.16],['Deneb',20.6905,45.28,1.25],['Regulus',10.1395,11.967,1.35],['Kastor',7.5767,31.888,1.58],
+  ['Gwiazda Polarna',2.5303,89.264,1.98]
+];
+let niebo = [], nieboCzas = 0;
+function liczGwiazdy(){
+  if (typeof Astronomy === 'undefined') return [];
+  const d = new Date(), ob = new Astronomy.Observer(ja.lat, ja.lon, 300), w = [];
+  for (const p of PLANETY) {
+    try {
+      const eq = Astronomy.Equator(p.b, d, ob, true, true), hz = Astronomy.Horizon(d, ob, eq.ra, eq.dec, 'normal');
+      let mag = -12.5, faza = '';
+      if (p.b === 'Moon') { const f = Astronomy.MoonPhase(d); faza = f < 22 ? 'nów' : f < 68 ? 'rośnie' : f < 112 ? 'pierwsza kwadra' : f < 158 ? 'prawie pełnia' : f < 202 ? 'pełnia' : f < 248 ? 'po pełni' : f < 292 ? 'ostatnia kwadra' : 'maleje'; }
+      else mag = Astronomy.Illumination(p.b, d).mag;
+      w.push({ n: p.n, k: p.k, o: p.b === 'Moon' ? faza : p.o, az: hz.azimuth, el: hz.altitude, mag, planeta: true, ksiezyc: p.b === 'Moon' });
+    } catch (e) {}
+  }
+  for (const [n, ra, dec, mag] of GWIAZDY) {
+    try { const hz = Astronomy.Horizon(d, ob, ra, dec, 'normal'); w.push({ n, k: '#ffffff', o: 'gwiazda', az: hz.azimuth, el: hz.altitude, mag }); } catch (e) {}
+  }
+  return w;
+}
+function rysujGwiazdy(cx, XY){
+  for (const g of niebo) {
+    if (g.el < 0) continue;
+    const [x, y] = XY(g.az, g.el);
+    const r = g.ksiezyc ? 14 : g.planeta ? Math.max(5, 8 - g.mag) : Math.max(2, 5 - g.mag * 1.2);
+    cx.fillStyle = g.k; cx.globalAlpha = g.planeta ? 1 : 0.85;
+    cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); cx.globalAlpha = 1;
+    cx.font = (g.planeta ? 'bold 19px' : '15px') + ' Segoe UI, Arial'; cx.textAlign = 'left';
+    cx.fillStyle = g.planeta ? g.k : '#9aa6c8'; cx.fillText(g.n, x + r + 5, y + 1);
+  }
+}
+function pokazGwiazdy(){
+  const el = document.getElementById('listaGw'); if (!el) return;
+  if (typeof Astronomy === 'undefined') { el.textContent = '⚠ nie wczytała się biblioteka astronomii (internet?)'; return; }
+  const sl = slonce(new Date());
+  const lista = niebo.filter(g => g.el > 3).sort((a, b) => a.mag - b.mag).slice(0, 8);
+  if (!lista.length) { el.textContent = 'Nic jasnego nad horyzontem.'; return; }
+  el.innerHTML = (sl.el > -3 ? '<div style="margin-bottom:6px">Jest jasno – gołym okiem widać teraz tylko najjaśniejsze (na górze listy).</div>' : '') +
+    lista.map((g, i) => `<div style="padding:5px 0;border-bottom:1px solid var(--ramka)"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${g.k};margin-right:6px"></span>` +
+      `<b style="color:${g.planeta ? g.k : 'var(--tekst)'};font-size:14px">${g.n}</b>${i === 0 && !g.ksiezyc ? ' ⭐ najjaśniejsza' : ''} – <b>${STRONA_PL[strona(g.az)]}</b>, ${Math.round(g.el)}° nad horyzontem` +
+      `${g.o ? '<br><small>' + g.o + '</small>' : ''}</div>`).join('');
 }
 
 // ---------- lista i szczegoly ----------
@@ -317,6 +382,7 @@ function odswiez(nowyWybor){
 // ---------- start ----------
 (async () => {
   opisSledz();
+  try { document.getElementById('pokGw').checked = localStorage.getItem('satGw') !== 'nie'; } catch (e) {}
   if (typeof satellite === 'undefined' || typeof L === 'undefined') { document.getElementById('stan').textContent = '⚠ nie wczytały się biblioteki (internet?)'; return; }
   startMapy();
   if (!await wczytajTLE()) return;
