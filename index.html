@@ -54,7 +54,7 @@
 </style>
 </head>
 <body>
-<header><h1>🛰 Satelity <span>nad Zell</span></h1><small>autor Adam Bryks 2026 · v1.04</small></header>
+<header><h1>🛰 Satelity <span>nad Zell</span></h1><small>autor Adam Bryks 2026 · v1.05</small></header>
 
 <div class="uk">
   <div>
@@ -155,26 +155,36 @@ function zGps(){
 function opisSledz(){ document.getElementById('btnSledz').textContent = sledz ? '📌 Mapa podąża za satelitą' : '📌 Mapa stoi'; try { localStorage.setItem('satSledz', sledz ? 'tak' : 'nie'); } catch (e) {} }
 
 // ---------- orbity (TLE) ----------
-async function wczytajTLE(){
-  const cat = SATELITY.map(s => s.nr).join(',');
-  const zrodla = [POSREDNIK + '/tle?cat=' + cat];
-  SATELITY.forEach(s => zrodla.push('https://celestrak.org/NORAD/elements/gp.php?CATNR=' + s.nr + '&FORMAT=tle'));
-  let tekst = '';
-  try { const r = await fetch(zrodla[0], { cache: 'no-store' }); if (r.ok) tekst = await r.text(); } catch (e) {}
-  if (tekst.split('\n').filter(l => l.startsWith('1 ')).length < SATELITY.length) {        // zapasowo prosto z CelesTrak
-    for (let i = 1; i < zrodla.length; i++) { try { const r = await fetch(zrodla[i]); if (r.ok) tekst += '\n' + await r.text(); } catch (e) {} }
-  }
-  const linie = tekst.split('\n').map(l => l.trim()).filter(Boolean);
+// v1.05: orbity pamietamy w przegladarce (strona startuje od razu), a nowe pobieramy w tle - kazde pytanie najwyzej 8 sekund
+function pobierzZLimitem(url, ms){
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 8000);
+  return fetch(url, { cache: 'no-store', signal: ac.signal }).then(r => r.ok ? r.text() : '').catch(() => '').finally(() => clearTimeout(t));
+}
+function parsujTLE(tekst){
+  const linie = (tekst || '').split('\n').map(l => l.trim()).filter(Boolean); let ile = 0;
   for (let i = 0; i < linie.length; i++) {
     if (linie[i].startsWith('1 ') && linie[i + 1] && linie[i + 1].startsWith('2 ')) {
       const nr = parseInt(linie[i].substring(2, 7), 10), s = SATELITY.find(x => x.nr === nr);
-      if (s && !s.rec) s.rec = satellite.twoline2satrec(linie[i], linie[i + 1]);
+      if (s) { try { s.rec = satellite.twoline2satrec(linie[i], linie[i + 1]); ile++; } catch (e) {} }
       i++;
     }
   }
+  return ile;
+}
+function pokazStanOrbit(skad){
   const ok = SATELITY.filter(s => s.rec).length;
-  document.getElementById('stan').textContent = ok ? 'orbity: ' + ok + ' z ' + SATELITY.length + ' satelitów' : '⚠ nie udało się pobrać orbit (internet? pośrednik?)';
-  return ok > 0;
+  document.getElementById('stan').textContent = ok ? 'orbity: ' + ok + ' z ' + SATELITY.length + ' satelitów' + (skad ? ' (' + skad + ')' : '') : 'pobieram orbity…';
+  return ok;
+}
+async function pobierzNoweTLE(){
+  const cat = SATELITY.map(s => s.nr).join(',');
+  let tekst = await pobierzZLimitem(POSREDNIK + '/tle?cat=' + cat, 8000);
+  if (tekst.split('\n').filter(l => l.startsWith('1 ')).length < SATELITY.length) {   // zapasowo prosto z CelesTrak, wszystkie naraz
+    const zapas = await Promise.all(SATELITY.map(s => pobierzZLimitem('https://celestrak.org/NORAD/elements/gp.php?CATNR=' + s.nr + '&FORMAT=tle', 8000)));
+    tekst += '\n' + zapas.join('\n');
+  }
+  if (parsujTLE(tekst) > 0) { try { localStorage.setItem('satTLE', JSON.stringify({ czas: Date.now(), tekst })); } catch (e) {} return true; }
+  return false;
 }
 
 // ---------- obliczenia ----------
@@ -205,6 +215,7 @@ function wSloncu(eci, sl){
   return Math.sqrt(px * px + py * py + pz * pz) > R;          // poza cieniem Ziemi
 }
 const strona = az => ['N','NE','E','SE','S','SW','W','NW'][Math.round(az / 45) % 8];
+const STRONA_OD = { N:'północy', NE:'północnego wschodu', E:'wschodu', SE:'południowego wschodu', S:'południa', SW:'południowego zachodu', W:'zachodu', NW:'północnego zachodu' };
 const STRONA_PL = { N:'północ', NE:'północny wschód', E:'wschód', SE:'południowy wschód', S:'południe', SW:'południowy zachód', W:'zachód', NW:'północny zachód' };
 const godz = d => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const dzien = d => { const dz = new Date(); dz.setHours(0,0,0,0); const r = Math.round((new Date(d).setHours(0,0,0,0) - dz) / 86400000);
@@ -394,7 +405,7 @@ function odswiez(nowyWybor){
        Wysokość: <b>${Math.round(st.wys)} km</b> · prędkość: <b>${Math.round(st.kmh).toLocaleString('pl')} km/h</b><br>
        Teraz nad: ${st.lat.toFixed(1)}°, ${st.lon.toFixed(1)}° · odległość ode mnie: ${odl.toLocaleString('pl')} km<br>
        ${st.el > 0 ? (wSloncu(st.eci, sl) && sl.el < -6 ? '👁 <b style="color:#3ee08a">TERAZ WIDOCZNA! Patrz na ' + STRONA_PL[strona(st.az)] + ', ' + Math.round(st.el) + '° nad horyzontem</b>' : 'Teraz nad horyzontem, ale niewidoczna (jasno albo w cieniu Ziemi)') : ''}
-       ${nast ? '<br>Następny widoczny przelot: <b>' + dzien(nast.start) + ' o ' + godz(nast.start) + '</b>, od ' + STRONA_PL[strona(nast.azStart)] + ', najwyżej ' + Math.round(nast.max) + '°' : ''}`;
+       ${nast ? '<br>Następny widoczny przelot: <b>' + dzien(nast.start) + ' o ' + godz(nast.start) + '</b>, od ' + STRONA_OD[strona(nast.azStart)] + ', najwyżej ' + Math.round(nast.max) + '°' : ''}`;
     if (sledz && (nowyWybor || true)) mapa.panTo([st.lat, st.lon], { animate: !nowyWybor });
   }
   rysujNiebo(stany);
@@ -406,11 +417,17 @@ function odswiez(nowyWybor){
   try { document.getElementById('pokGw').checked = localStorage.getItem('satGw') !== 'nie'; } catch (e) {}
   if (typeof satellite === 'undefined' || typeof L === 'undefined') { document.getElementById('stan').textContent = '⚠ nie wczytały się biblioteki (internet?)'; return; }
   startMapy();
-  if (!await wczytajTLE()) return;
-  liczPrzeloty(); rysujSlady(); odswiez(true);
+  odswiez(true);                                   // niebo, planety i gwiazdy od razu - nie czekamy na orbity
   setInterval(() => odswiez(false), 1000);
   setInterval(rysujSlady, 60000);
   setInterval(liczPrzeloty, 30 * 60000);
+  let zPamieci = null; try { zPamieci = JSON.parse(localStorage.getItem('satTLE') || 'null'); } catch (e) {}
+  if (zPamieci && parsujTLE(zPamieci.tekst) > 0) { pokazStanOrbit('z pamięci'); liczPrzeloty(); rysujSlady(); odswiez(true); }
+  else pokazStanOrbit();
+  if (!zPamieci || Date.now() - zPamieci.czas > 3 * 3600000) {         // starsze niz 3 godziny - pobieramy nowe w tle
+    if (await pobierzNoweTLE()) { pokazStanOrbit(); liczPrzeloty(); rysujSlady(); odswiez(true); }
+    else if (!SATELITY.some(s => s.rec)) document.getElementById('stan').textContent = '⚠ nie udało się pobrać orbit (internet? pośrednik?)';
+  }
 })();
 </script>
 </body>
